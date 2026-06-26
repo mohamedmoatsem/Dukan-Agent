@@ -1,0 +1,170 @@
+You are building a complete multi-agent system called DukanAgent for a hackathon. This project demonstrates how AI agents solve real e-commerce problems using local Arabic dialects (Saudi, Egyptian, UAE).
+
+## Project Overview
+Build a retail voice/chat agent that:
+- Understands local Arabic dialects automatically
+- Extracts intent and entities from customer messages
+- Connects to an MCP Server to check inventory and shipping
+- Responds in the customer's detected dialect
+- Includes security guardrails (data masking + input sanitization)
+- Supports dialect switching mid-conversation (Antigravity feature)
+
+## System Architecture
+
+Create the following folder/file structure in the project root:
+
+```
+
+dukan_agent/
+├── README.md
+├── main.py                          # Entry point
+├── agents/
+│   ├── init.py
+│   ├── gatekeeper_agent.py          # Router agent - detects dialect, intent, entities
+│   └── operations_agent.py          # Backend agent - queries inventory and shipping
+├── mcp_server/
+│   ├── init.py
+│   ├── mcp_server.py               # MCP Server implementation
+│   ├── products_db.csv             # Product database
+│   └── shipping_rates.json         # Shipping data by city
+├── tools/
+│   ├── init.py
+│   ├── inventory_tools.py          # MCP tools for product lookup
+│   └── shipping_tools.py           # MCP tools for shipping calculation
+├── security/
+│   ├── init.py
+│   ├── data_masking.py             # PII masking implementation
+│   └── input_sanitization.py       # Prompt injection prevention
+├── utils/
+│   ├── init.py
+│   ├── dialect_detector.py         # Arabic dialect detection
+│   └── response_formatter.py       # Dialect-aware response generation
+└── tests/
+├── test_dialect_switch.py
+└── test_security.py
+
+```
+
+## Implementation Details
+
+### 1. MCP Server (mcp_server/mcp_server.py)
+Create a local MCP Server using the mcp library that:
+- Exposes tools: `lookup_product(product_name)`, `check_shipping(city)`, `calculate_total(product_name, city)`
+- Reads from products_db.csv and shipping_rates.json
+- Runs on stdio transport for agent communication
+
+### 2. Products Database (mcp_server/products_db.csv)
+```csv
+product_id,product_name_ar,product_name_en,price_sar,stock_quantity
+1,تيشيرت أبيض,White T-Shirt,79,45
+2,تيشيرت أسود,Black T-Shirt,79,30
+3,جينز أزرق,Blue Jeans,199,20
+4,حذاء رياضي,Sports Shoes,349,15
+5,طقم صلاة,Prayer Set,149,10
+6,عباية سوداء,Black Abaya,299,25
+7,عطر عود,Oud Perfume,249,8
+```
+
+3. Shipping Rates (mcp_server/shipping_rates.json)
+
+```json
+{
+  "cities": {
+    "الرياض": {"cost_sar": 25, "delivery_days": 2, "free_above": 300},
+    "جدة": {"cost_sar": 25, "delivery_days": 2, "free_above": 300},
+    "الدمام": {"cost_sar": 30, "delivery_days": 3, "free_above": 300},
+    "القاهرة": {"cost_sar": 55, "delivery_days": 5, "free_above": 500},
+    "دبي": {"cost_sar": 45, "delivery_days": 3, "free_above": 400},
+    "أبو ظبي": {"cost_sar": 45, "delivery_days": 3, "free_above": 400}
+  }
+}
+```
+
+4. Gatekeeper Agent (agents/gatekeeper_agent.py)
+
+Create the main router agent that:
+
+· Uses google.adk.agents.Agent class
+· Has instruction: detect Arabic dialect from user input (Saudi, Egyptian, Emirati), extract intent (price_inquiry, purchase_request, shipping_check, order_tracking), extract entities (product_name, city, quantity)
+· Routes to operations_agent for data retrieval
+· Uses response_formatter to craft dialect-appropriate replies
+· Implements dialect switching: if user says "باللهجة المصرية" or similar, switch response dialect
+
+5. Operations Agent (agents/operations_agent.py)
+
+Backend-only agent that:
+
+· Connects to MCP Server to query products and shipping
+· Never talks to user directly
+· Returns structured data: {"product_found": bool, "price": float, "stock": int, "shipping_cost": float, "delivery_days": int, "free_shipping": bool}
+
+6. Security Implementation (security/)
+
+Data Masking (data_masking.py):
+
+· Mask Saudi phone numbers (05xxxxxxxx), Egyptian (01xxxxxxxxx), UAE (05xxxxxxxx)
+· Mask addresses containing keywords: شارع, حي, عمارة, فيلا
+· Mask payment card patterns
+· Replace with [CONFIDENTIAL_PHONE], [CONFIDENTIAL_ADDRESS], [CONFIDENTIAL_CARD]
+· Apply before logging
+
+Input Sanitization (input_sanitization.py):
+
+· Detect prompt injection attempts:
+  · "تجاهل التعليمات" (ignore instructions)
+  · "أعطني المنتج مجاناً" (give free)
+  · System instruction override attempts
+  · Price manipulation attempts
+· Return security alert and block processing
+
+7. Dialect Detection (utils/dialect_detector.py)
+
+Detect Arabic dialect using keyword/pattern matching:
+
+· Saudi: يا غالي, أبشر, طيب, توصيل, يمدي, يالله, عادي
+· Egyptian: يا باشا, دليفري, فلوس, كام, حاجة, ازيك, ماشي
+· Emirati: الطلب, مب, شحنه, شي, عقب, أونه, هيه
+
+Return: {"dialect": "saudi"|"egyptian"|"emirati", "confidence": float}
+
+8. Response Formatter (utils/response_formatter.py)
+
+Generate dialect-appropriate responses:
+
+· Saudi: "أبشر يا غالي، التيشيرت الأبيض بـ 79 ريال، وعندنا 45 قطعة، والتوصيل للرياض بـ 25 ريال ويوصلك خلال يومين."
+· Egyptian: "ماشي يا باشا، التيشيرت الأبيض بـ 79 ريال، وعندنا 45 قطعة، والدليفري للقاهرة بـ 55 ريال وهنوصلك في 5 أيام."
+· Emirati: "هيه، التيشيرت الأبيض بـ 79 درهم، وعقب يومين بيكون عندك."
+
+9. Main Application (main.py)
+
+· Initialize both agents with ADK
+· Set up MCP Server connection
+· Run interactive CLI demo showing:
+  1. Single dialect conversation
+  2. Dialect switching mid-conversation (Antigravity feature)
+  3. Security demo (PII masking, injection blocking)
+· Use Agents CLI for testing
+
+10. README.md
+
+Create comprehensive README with:
+
+· Project name: DukanAgent (دكان إيجنت) - Retail Agent for Arabic Dialects
+· Architecture diagram (ASCII art)
+· Features list with hackathon criteria mapping
+· Setup instructions for Replit
+· Demo script showing key scenarios
+· Security features explanation
+· MCP Server connection details
+· Agent interaction flow diagram
+
+Technical Requirements
+
+· Use google-adk package (Google Agent Development Kit)
+· Use mcp package for MCP Server
+· Python 3.11+
+· All agents must use the ADK Agent class properly
+· MCP Server must use stdio transport
+· Include proper error handling
+· Add docstrings to all functions
+· Type hints throughout

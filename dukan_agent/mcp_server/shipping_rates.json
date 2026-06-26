@@ -1,0 +1,10 @@
+{
+  "cities": {
+    "الرياض": {"cost_sar": 25, "delivery_days": 2, "free_above": 300},
+    "جدة": {"cost_sar": 25, "delivery_days": 2, "free_above": 300},
+    "الدمام": {"cost_sar": 30, "delivery_days": 3, "free_above": 300},
+    "القاهرة": {"cost_sar": 55, "delivery_days": 5, "free_above": 500},
+    "دبي": {"cost_sar": 45, "delivery_days": 3, "free_above": 400},
+    "أبو ظبي": {"cost_sar": 45, "delivery_days": 3, "free_above": 400}
+  }
+}
